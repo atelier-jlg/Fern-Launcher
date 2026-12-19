@@ -44,9 +44,12 @@ fun AppPicker(
     current: AppEntry?,
     onPick: (AppEntry?) -> Unit,
     onDismiss: () -> Unit,
+    /** Si fourni : un bouton « + Lien web » pour créer un lien et le poser ici (nom, adresse, icône du site). */
+    onNewLink: ((String, String, Boolean) -> Unit)? = null,
 ) {
     val colors = Fern.colors
     var query by remember { mutableStateOf("") }
+    var creatingLink by remember { mutableStateOf(false) }
     val results = remember(apps, query) { apps.search(query) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -73,9 +76,12 @@ fun AppPicker(
                 placeholder = "Chercher",
                 onGo = { results.firstOrNull()?.let(onPick) },
             )
-            if (current != null) {
+            if (current != null || onNewLink != null) {
                 Spacer(Modifier.height(12.dp))
-                PillButton("Retirer ${current.label}", onClick = { onPick(null) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (current != null) PillButton("Retirer ${current.label}", onClick = { onPick(null) })
+                    if (onNewLink != null) PillButton("+ Lien web", onClick = { creatingLink = true })
+                }
             }
             Spacer(Modifier.height(8.dp))
             LazyColumn(
@@ -88,6 +94,17 @@ fun AppPicker(
                 }
             }
         }
+    }
+    if (creatingLink && onNewLink != null) {
+        // Ce qui est tapé dans la recherche sert de point de départ s'il ressemble à une adresse.
+        val start = query.takeIf { com.atelierjlg.fern.data.WebLinks.normalizeUrl(it) != null }.orEmpty()
+        LinkDialog(
+            title = "Nouveau lien web",
+            initialUrl = start,
+            confirmLabel = "Ajouter",
+            onConfirm = { label, url, siteIcon -> creatingLink = false; onNewLink(label, url, siteIcon) },
+            onDismiss = { creatingLink = false },
+        )
     }
 }
 

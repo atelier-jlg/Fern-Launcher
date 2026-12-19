@@ -20,7 +20,7 @@ object DefaultLayout {
 
     fun seed(config: LauncherConfig, apps: List<AppEntry>, context: Context): LauncherConfig {
         fun byName(vararg names: String): String? = names.firstNotNullOfOrNull { findByName(apps, it) }
-        fun byPackage(pkg: String?): String? = pkg?.let { p -> apps.firstOrNull { it.packageName == p }?.key }
+        fun byPackage(pkg: String?): String? = pkg?.let { p -> apps.firstOrNull { it.packageName == p && it.kind == com.atelierjlg.fern.apps.EntryKind.App }?.key }
         fun pack(title: String, vararg names: String) =
             PackBlock(id = newId(), title = title, apps = names.map { byName(it) }.padded())
 

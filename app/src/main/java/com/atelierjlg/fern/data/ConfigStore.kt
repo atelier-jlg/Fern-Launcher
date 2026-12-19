@@ -23,7 +23,7 @@ import java.io.File
  *   (300 ms après la dernière modification) pour ne pas écrire 10 fois de suite.
  * - AtomicFile garantit qu'un fichier à moitié écrit (batterie vide…) ne casse rien.
  */
-class ConfigStore(context: Context) {
+class ConfigStore private constructor(context: Context) {
 
     // Portée propre au stockage : une écriture en cours n'est jamais annulée par la fermeture d'un écran.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -78,8 +78,18 @@ class ConfigStore(context: Context) {
         }
     }
 
-    private companion object {
-        const val FILE_NAME = "fern-config.json"
-        const val TAG = "FernConfig"
+    companion object {
+        private const val FILE_NAME = "fern-config.json"
+        private const val TAG = "FernConfig"
+
+        @Volatile
+        private var instance: ConfigStore? = null
+
+        /**
+         * Le stockage unique de l'appli. Un seul objet pour tout Fern : l'accueil et la petite fenêtre
+         * « Ajouter à Fern » (PWA, lien partagé) modifient ainsi la même configuration, sans s'écraser.
+         */
+        fun get(context: Context): ConfigStore =
+            instance ?: synchronized(this) { instance ?: ConfigStore(context.applicationContext).also { instance = it } }
     }
 }

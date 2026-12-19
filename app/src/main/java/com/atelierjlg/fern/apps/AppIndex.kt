@@ -21,6 +21,9 @@ class AppIndex private constructor(
     /** Applis bloquées par le mode Focus (invisibles partout tant qu'il est actif). */
     private val blocked: Set<String>,
 ) {
+    /** Les vraies applis seulement (sans les liens web ni les PWA), pour tout ce qui parle de paquets. */
+    val installed: List<AppEntry> get() = all.filter { it.kind == EntryKind.App }
+
     /** Retrouve une appli enregistrée ; si son activité a changé (mise à jour), on la retrouve par son paquet. */
     fun find(key: String?): AppEntry? {
         if (key == null) return null

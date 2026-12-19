@@ -74,6 +74,7 @@ private enum class Section(val title: String) {
     Gestes("Gestes"),
     Recherche("Recherche"),
     Tiroir("Tiroir"),
+    Liens("Liens web et PWA"),
     Alternance("Alternance"),
     Carnet("Carnet du jour"),
     Cours("Cours du jour"),
@@ -147,6 +148,7 @@ fun SettingsScreen(vm: LauncherViewModel) {
                 Section.Gestes -> item { GesturesSection(vm, config.gestures) }
                 Section.Recherche -> searchSection(vm, config.search.extended, config.search.webSearchUrl)
                 Section.Tiroir -> drawerSection(vm, config.drawer)
+                Section.Liens -> item { LinksSection(vm, config.links) }
                 Section.Alternance -> item { AlternanceSection(vm, config.alternance) }
                 Section.Carnet -> item { CarnetSection(vm, config.carnet) }
                 Section.Cours -> item { CoursSection(vm, config.cours) }
@@ -568,6 +570,77 @@ private fun IconsSection(vm: LauncherViewModel, icons: com.atelierjlg.fern.data.
                 choosingPack = null
             },
             onDismiss = { choosingPack = null },
+        )
+    }
+}
+
+// ─── Liens web et PWA ───────────────────────────────────────────────────────
+
+@Composable
+private fun LinksSection(vm: LauncherViewModel, links: List<com.atelierjlg.fern.data.WebLink>) {
+    val apps by vm.apps.collectAsStateWithLifecycle()
+    var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<com.atelierjlg.fern.data.WebLink?>(null) }
+    var removing by remember { mutableStateOf<com.atelierjlg.fern.data.WebLink?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Des sites rangés comme des applis : dans le tiroir, la recherche, les packs et le dock. " +
+                "Un lien s'ouvre dans Firefox ; une PWA s'ouvre en plein écran, comme une appli.",
+            style = Fern.type.nomApp,
+            color = Fern.colors.lichen,
+        )
+        PillButton("+ Ajouter un lien", onClick = { creating = true }, accent = true)
+        SectionLabel("Ajouter une PWA")
+        Text(
+            "Dans Firefox, ouvre le site puis menu ⋮ → « Installer » (ou « Ajouter à l'écran d'accueil »). " +
+                "Fern te demande de confirmer, et la PWA arrive dans le tiroir.",
+            style = Fern.type.nomApp,
+            color = Fern.colors.lichen,
+        )
+        Text(
+            "Depuis n'importe quelle page : Partager → « Ajouter à Fern » crée un lien. " +
+                "En mode édition, « + Lien web » dans le choix d'appli le pose directement.",
+            style = Fern.type.nomApp,
+            color = Fern.colors.lichen,
+        )
+        if (links.isNotEmpty()) SectionLabel("Tes liens · ${links.size}")
+        links.forEach { link ->
+            val entry = apps.all.firstOrNull { it.linkId == link.id }
+            val kind = if (link.isShortcut) "PWA" else "LIEN"
+            if (entry != null) {
+                com.atelierjlg.fern.ui.common.AppRow(app = entry, onClick = { editing = link }, trailing = kind)
+            } else {
+                SettingRow(title = link.label, subtitle = link.url.ifEmpty { kind }, onClick = { editing = link })
+            }
+        }
+    }
+    if (creating) {
+        com.atelierjlg.fern.ui.common.LinkDialog(
+            title = "Nouveau lien web",
+            confirmLabel = "Ajouter",
+            onConfirm = { label, url, siteIcon -> vm.addLink(label, url, siteIcon); creating = false },
+            onDismiss = { creating = false },
+        )
+    }
+    editing?.let { link ->
+        com.atelierjlg.fern.ui.common.LinkDialog(
+            title = if (link.isShortcut) "Modifier la PWA" else "Modifier le lien",
+            initialLabel = link.label,
+            initialUrl = link.url,
+            initialSiteIcon = link.siteIcon,
+            urlEditable = !link.isShortcut,
+            onConfirm = { label, url, siteIcon -> vm.editLink(link.id, label, url, siteIcon); editing = null },
+            onDelete = { editing = null; removing = link },
+            onDismiss = { editing = null },
+        )
+    }
+    removing?.let { link ->
+        com.atelierjlg.fern.ui.common.ConfirmDialog(
+            title = "Supprimer « ${link.label} » ?",
+            message = "Il disparaît de Fern (tiroir, packs, dock).",
+            confirmLabel = "Supprimer",
+            onConfirm = { vm.removeLink(link.id); removing = null },
+            onDismiss = { removing = null },
         )
     }
 }

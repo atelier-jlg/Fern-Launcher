@@ -149,7 +149,8 @@ app/src/main/java/com/atelierjlg/fern/
 11. ✅ Widgets Alternance, Révisions (AnkiDroid, lotus), Carnet du jour (→ Obsidian). *(v0.11.0)*
 12. ✅ Taille des widgets Android en cases ; calendrier d'alternance ESB 2026/27. *(v0.12.0 – v0.13.0)*
 13. ✅ Widgets Cours du jour, Le chat, Météo (+ sous l'horloge), Plante, Pomodoro, Temps d'écran. *(v0.14.0)*
-14. À venir : glisser-déposer des blocs au doigt ; idées de widgets non retenues pour l'instant :
+14. ✅ Liens web et PWA (raccourcis épinglés de Firefox, liens tapés ou partagés). *(v0.27.0)*
+15. À venir : glisser-déposer des blocs au doigt ; idées de widgets non retenues pour l'instant :
     Naolib, Budget, Courses, Les miens.
 
 ## Applis sœurs : Fern Messages et Fern Contact (depuis le 2026-10-08)
@@ -215,3 +216,14 @@ app/src/main/java/com/atelierjlg/fern/
 - **Fond d'écran : géré par le téléphone** (fenêtre transparente, `windowShowWallpaper`). Fern ne dessine plus
   de fond, et la grille occupe tout l'écran (juste sous la barre d'état). Les PNG restent dans `design/assets/`.
 - Familles : classement auto (`FamilyClassifier`) + corrections de Jules (`appFamilies`), qui passent avant.
+
+## Liens web et PWA (v0.27.0)
+- `LauncherConfig.links: List<WebLink>` ; clé `lien:<id>` (`WebLinks.kt` : `linkKey`, `linkIdOf`, adresse,
+  icônes candidates — pur, testé). Ils deviennent des `AppEntry` avec `kind` = `Link` ou `Shortcut`
+  (construits dans `AppRepository.loadApps`), donc tiroir, recherche, packs, dock, familles, Focus marchent tels quels.
+  Pour tout ce qui parle de **paquets**, utiliser `AppIndex.installed` (les vraies applis seulement).
+- PWA = raccourci épinglé : `AddToFernActivity` reçoit `CONFIRM_PIN_SHORTCUT` (Fern doit être l'écran
+  d'accueil), `request.accept()`, puis `Links.addPinned`. Lancement : `LauncherApps.startShortcut`.
+  Même activité pour « Partager → Ajouter à Fern » (ACTION_SEND text/plain).
+- Icônes dans `files/liens/<id>.png` (`LinkIcons`), `iconStamp` change quand une icône arrive (recharge la liste).
+- `ConfigStore.get(context)` : **un seul** stockage par processus (l'activité d'ajout et l'accueil partagent la config).

@@ -99,6 +99,8 @@ fun LauncherRoot(vm: LauncherViewModel) {
                     onSettings = vm::updateDrawer,
                     onOpenSettings = vm::openSettings,
                     onSetFamily = vm::setAppFamily,
+                    linkFor = vm::linkFor,
+                    onEditLink = vm::editLink,
                 ),
                 searchExtras = vm::searchExtras,
                 searchVersion = searchVersion,
@@ -136,6 +138,7 @@ fun LauncherRoot(vm: LauncherViewModel) {
                 current = apps.find(config.slotValue(ref)),
                 onPick = { app -> vm.setSlot(ref, app) },
                 onDismiss = { vm.pickFor(null) },
+                onNewLink = { label, url, siteIcon -> vm.addLinkTo(ref, label, url, siteIcon) },
             )
         }
     }

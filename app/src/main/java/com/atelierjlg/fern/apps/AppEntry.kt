@@ -30,9 +30,28 @@ data class AppEntry(
     val glyph: ImageBitmap? = null,
     /** La famille (couleur de plaque, section du tiroir) : auto, ou choisie par Jules. */
     val family: Family = Family.Organisation,
+    /** Une vraie appli, ou un lien web / une PWA rangé avec les applis (voir WebLink). */
+    val kind: EntryKind = EntryKind.App,
+    /** Pour un lien : l'identifiant du WebLink et son adresse. */
+    val linkId: String? = null,
+    val url: String? = null,
+    /** Mode plaques : montrer l'icône elle-même dans un rond (icône d'une PWA) plutôt qu'une plaque. */
+    val roundIcon: Boolean = false,
 ) {
     /** Le nom sans accents ni majuscules, pour la recherche (« Météo » ↔ « meteo »). */
     val searchKey: String = label.normalizeForSearch()
+}
+
+/** Ce qu'est un élément du tiroir. */
+enum class EntryKind {
+    /** Une appli installée. */
+    App,
+
+    /** Un lien web ajouté dans Fern : s'ouvre dans le navigateur. */
+    Link,
+
+    /** Un raccourci épinglé par une appli (PWA de Firefox…) : Android le relance. */
+    Shortcut,
 }
 
 /** Construit l'identifiant stable d'une appli. */

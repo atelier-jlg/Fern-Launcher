@@ -19,8 +19,14 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.atelierjlg.fern.data.Family
 import com.atelierjlg.fern.data.IconMode
 import com.atelierjlg.fern.data.IconSettings
+import com.atelierjlg.fern.data.WebLink
+import com.atelierjlg.fern.data.linkKey
+import android.content.ComponentName
+import android.content.pm.ShortcutInfo
+import android.os.Process
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +71,16 @@ class AppRepository(private val context: Context) {
     fun setIconSettings(settings: IconSettings) {
         if (settings == iconSettings) return
         iconSettings = settings
+        refresh()
+    }
+
+    /** Les liens web et PWA de la configuration ; les changer recharge la liste. */
+    @Volatile
+    private var links: List<WebLink> = emptyList()
+
+    fun setLinks(list: List<WebLink>) {
+        if (list == links) return
+        links = list
         refresh()
     }
 
@@ -120,7 +136,76 @@ class AppRepository(private val context: Context) {
             }
             .filter { it.componentName.packageName != self }
             .mapNotNull { info -> runCatching { info.toEntry(pack, glyphs) }.getOrNull() }
+            .plus(links.mapNotNull { link -> runCatching { link.toEntry(settings) }.getOrNull() })
             .sortedWith(compareBy(collator) { it.label })
+    }
+
+    // ─── Liens web et PWA ───────────────────────────────────────────────────
+
+    /** Un lien se range comme une appli : même liste, même icône ronde, famille « Dehors, maison & web ». */
+    private fun WebLink.toEntry(settings: IconSettings): AppEntry {
+        val user = if (isShortcut) userManager.getUserForSerialNumber(userSerial) ?: Process.myUserHandle() else Process.myUserHandle()
+        // L'icône gardée par Fern ; pour une PWA ajoutée avant, on la redemande à Android.
+        var bitmap = LinkIcons.load(context, id)
+        if (bitmap == null && isShortcut) {
+            shortcutInfo(this, user)?.let { info ->
+                runCatching { launcherApps.getShortcutIconDrawable(info, context.resources.displayMetrics.densityDpi) }
+                    .getOrNull()?.let { LinkIcons.save(context, id, it) }
+            }
+            bitmap = LinkIcons.load(context, id)
+        }
+        val icon = bitmap?.let { Bitmap.createScaledBitmap(it, iconSizePx, iconSizePx, true) }
+            ?: LinkIcons.letterIcon(label, iconSizePx)
+        return AppEntry(
+            label = label,
+            packageName = shortcutPackage ?: "web",
+            // Pas de vrai écran à ouvrir : un nom fictif, unique, pour que tout le reste fonctionne.
+            component = ComponentName(shortcutPackage ?: "web", linkKey(id)),
+            user = user,
+            icon = icon.asImageBitmap(),
+            key = linkKey(id),
+            family = Family.Dehors,
+            kind = if (isShortcut) EntryKind.Shortcut else EntryKind.Link,
+            linkId = id,
+            url = url.ifEmpty { null },
+            roundIcon = siteIcon && bitmap != null && settings.mode == IconMode.Plaques,
+        )
+    }
+
+    /** Les infos d'un raccourci épinglé (null si l'appli l'a retiré, ou si Fern n'est pas l'accueil). */
+    private fun shortcutInfo(link: WebLink, user: UserHandle): ShortcutInfo? = runCatching {
+        if (!launcherApps.hasShortcutHostPermission()) return null
+        val query = LauncherApps.ShortcutQuery()
+            .setPackage(link.shortcutPackage)
+            .setShortcutIds(listOfNotNull(link.shortcutId))
+            .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+        launcherApps.getShortcuts(query, user)?.firstOrNull()
+    }.getOrNull()
+
+    /** Ouvre un raccourci épinglé (une PWA de Firefox par exemple). */
+    fun launchShortcut(app: AppEntry, link: WebLink, sourceBounds: Rect? = null) {
+        val pkg = link.shortcutPackage ?: return
+        val id = link.shortcutId ?: return
+        try {
+            launcherApps.startShortcut(pkg, id, sourceBounds, null, app.user)
+        } catch (e: Exception) {
+            // Raccourci retiré par l'appli, appli désinstallée, ou Fern n'est pas l'écran d'accueil.
+            Log.w(TAG, "Impossible d'ouvrir le raccourci $pkg/$id", e)
+            val why = if (!launcherApps.hasShortcutHostPermission()) " · Fern doit être l'écran d'accueil" else ""
+            Toast.makeText(context, "Impossible d'ouvrir ${app.label}$why", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** On retire une PWA de Fern : on prévient Android qu'elle n'est plus épinglée. */
+    fun unpinShortcut(link: WebLink) {
+        val pkg = link.shortcutPackage ?: return
+        val user = userManager.getUserForSerialNumber(link.userSerial) ?: Process.myUserHandle()
+        runCatching {
+            if (!launcherApps.hasShortcutHostPermission()) return
+            val query = LauncherApps.ShortcutQuery().setPackage(pkg).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            val remaining = launcherApps.getShortcuts(query, user).orEmpty().map { it.id }.filter { it != link.shortcutId }
+            launcherApps.pinShortcuts(pkg, remaining, user)
+        }.onFailure { Log.w(TAG, "Désépinglage impossible pour $pkg", it) }
     }
 
     private fun LauncherActivityInfo.toEntry(pack: IconPack?, glyphs: IconPack?): AppEntry {

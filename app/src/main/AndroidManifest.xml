@@ -106,6 +106,24 @@
             </intent-filter>
         </activity>
 
+        <!-- « Ajouter à Fern » : PWA installée depuis Firefox (raccourci épinglé) ou page partagée. -->
+        <activity
+            android:name=".AddToFernActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/add_to_fern"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Fern.Ajout">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+            <intent-filter android:label="@string/add_to_fern">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- Widget Musique : voir ce qui joue (à autoriser dans « Accès aux notifications »). -->
         <service
             android:name=".system.FernNotificationListener"

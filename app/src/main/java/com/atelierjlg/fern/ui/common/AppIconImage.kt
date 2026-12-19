@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
@@ -31,6 +32,11 @@ import com.atelierjlg.fern.ui.theme.plate
 fun AppIconImage(app: AppEntry, size: Dp, modifier: Modifier = Modifier) {
     if (LocalIconMode.current != IconMode.Plaques) {
         Image(bitmap = app.icon, contentDescription = app.label, modifier = modifier.size(size))
+        return
+    }
+    // Lien ou PWA avec « icône du site » : l'icône elle-même, dans un rond de la taille des plaques.
+    if (app.roundIcon) {
+        Image(bitmap = app.icon, contentDescription = app.label, modifier = modifier.size(size).clip(CircleShape))
         return
     }
     val colors = Fern.colors

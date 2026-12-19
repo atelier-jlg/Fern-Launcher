@@ -15,6 +15,14 @@ import androidx.lifecycle.viewModelScope
 import com.atelierjlg.fern.apps.AppEntry
 import com.atelierjlg.fern.apps.AppIndex
 import com.atelierjlg.fern.apps.AppRepository
+import com.atelierjlg.fern.apps.EntryKind
+import com.atelierjlg.fern.apps.LinkIcons
+import com.atelierjlg.fern.apps.Links
+import com.atelierjlg.fern.data.WebLink
+import com.atelierjlg.fern.data.WebLinks
+import com.atelierjlg.fern.data.linkKey
+import com.atelierjlg.fern.data.removeLink
+import com.atelierjlg.fern.data.updateLink
 import com.atelierjlg.fern.data.ConfigStore
 import com.atelierjlg.fern.data.DefaultLayout
 import com.atelierjlg.fern.data.DrawerSettings
@@ -184,7 +192,7 @@ private val FIREFOX_PACKAGES = listOf(
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = AppRepository(application).also { it.start() }
-    private val store = ConfigStore(application)
+    private val store = ConfigStore.get(application)
 
     val config: StateFlow<LauncherConfig> = store.config
 
@@ -225,6 +233,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val nextEvent: StateFlow<EventResult?> = _nextEvent.asStateFlow()
 
     init {
+        // Liens web et PWA : rangés avec les applis, la liste se recharge quand ils changent.
+        viewModelScope.launch {
+            val tried = mutableSetOf<String>()
+            store.config.map { it.links }.distinctUntilChanged().collect { links ->
+                repository.setLinks(links)
+                // Icône manquante (sauvegarde restaurée, pas de réseau la 1re fois) : on retente une fois.
+                for (link in links) {
+                    if (link.isShortcut || !link.siteIcon || link.url.isEmpty() || !tried.add(link.id)) continue
+                    if (withContext(Dispatchers.IO) { !LinkIcons.file(application, link.id).exists() }) {
+                        Links.fetchIcon(application, link.id, link.url)
+                    }
+                }
+            }
+        }
         // Widgets Android : on libère les numéros réservés qui ne servent plus.
         widgetHost.cleanup(store.config.value.usedAppWidgetIds)
         // Prochain événement (widget Contexte) : toutes les 5 minutes.
@@ -465,7 +487,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 // Les applis du mode Focus (clé « paquet/activité@profil ») ; sinon toutes.
                 val focusPackages = c.focus.blockedApps.map { it.substringBefore('/') }.toSet()
                 val selected = if (focusPackages.isEmpty()) times else times.filterKeys { it in focusPackages }
-                val labels = apps.value.all.associate { it.packageName to it.label }
+                val labels = apps.value.installed.associate { it.packageName to it.label }
                 ScreenTimeState(
                     hasAccess = true,
                     totalMs = selected.values.sum(),
@@ -726,14 +748,90 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // ─── Applis ─────────────────────────────────────────────────────────────
 
     fun launch(app: AppEntry) {
-        repository.launch(app)
+        when (app.kind) {
+            EntryKind.App -> repository.launch(app)
+            EntryKind.Link -> app.url?.let { openInBrowser(it) }
+            EntryKind.Shortcut -> linkFor(app)?.let { repository.launchShortcut(app, it) }
+        }
         store.update { it.countLaunch(app.key) }
         closeOverlay()
     }
 
-    fun openAppInfo(app: AppEntry) = repository.openAppInfo(app)
+    fun openAppInfo(app: AppEntry) {
+        if (app.kind == EntryKind.App) repository.openAppInfo(app)
+    }
 
-    fun uninstall(app: AppEntry) = repository.uninstall(app)
+    /** « Désinstaller » une appli ; pour un lien ou une PWA : le retirer de Fern. */
+    fun uninstall(app: AppEntry) {
+        if (app.kind == EntryKind.App) repository.uninstall(app) else app.linkId?.let { removeLink(it) }
+    }
+
+    // ─── Liens web et PWA ───────────────────────────────────────────────────
+
+    /** Le lien derrière un élément du tiroir (null pour une appli). */
+    fun linkFor(app: AppEntry): WebLink? = app.linkId?.let { id -> config.value.links.firstOrNull { it.id == id } }
+
+    /** Ajoute un lien tapé à la main ; rend sa clé (null si l'adresse n'en est pas une). */
+    fun addLink(label: String, address: String, siteIcon: Boolean, announce: Boolean = true): String? {
+        val link = Links.add(getApplication(), label, address, siteIcon)
+        if (link == null) {
+            toast("Ce n'est pas une adresse web")
+            return null
+        }
+        if (announce) toast("« ${link.label} » ajouté au tiroir")
+        return linkKey(link.id)
+    }
+
+    /** Depuis le sélecteur d'applis : crée le lien et le pose directement dans l'emplacement. */
+    fun addLinkTo(ref: SlotRef, label: String, address: String, siteIcon: Boolean) {
+        val key = addLink(label, address, siteIcon, announce = false) ?: return
+        store.update { it.setSlot(ref, key) }
+        _picking.value = null
+    }
+
+    /** Modifie un lien (nom, adresse, style d'icône). L'adresse d'une PWA ne se change pas. */
+    fun editLink(id: String, label: String, address: String, siteIcon: Boolean) {
+        val old = config.value.links.firstOrNull { it.id == id } ?: return
+        val url = if (old.isShortcut) {
+            old.url
+        } else {
+            WebLinks.normalizeUrl(address) ?: run { toast("Ce n'est pas une adresse web"); return }
+        }
+        store.update { c ->
+            // Le nom du lien remplace un éventuel ancien renommage.
+            c.updateLink(id) { it.copy(label = label.trim().ifEmpty { it.label }, url = url, siteIcon = siteIcon) }
+                .renameApp(linkKey(id), "")
+        }
+        if (!old.isShortcut && (url != old.url || LinkIcons.load(getApplication(), id) == null)) {
+            Links.fetchIcon(getApplication(), id, url)
+        }
+    }
+
+    /** Retire un lien ou une PWA de Fern (partout : tiroir, packs, dock). */
+    fun removeLink(id: String) {
+        val link = config.value.links.firstOrNull { it.id == id } ?: return
+        store.update { it.removeLink(link.id) }
+        LinkIcons.delete(getApplication(), link.id)
+        if (link.isShortcut) viewModelScope.launch(Dispatchers.IO) { repository.unpinShortcut(link) }
+    }
+
+    /** Ouvre une adresse comme un lien ordinaire, dans le navigateur choisi (Firefox par défaut). */
+    private fun openInBrowser(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+        val pkg = browserPackage()
+        if (pkg != null) {
+            try {
+                getApplication<Application>().startActivity(
+                    Intent(intent).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                closeOverlay()
+                return
+            } catch (e: ActivityNotFoundException) {
+                // On retombe sur le navigateur par défaut.
+            }
+        }
+        startSafely(intent)
+    }
 
     fun setHidden(app: AppEntry, hidden: Boolean) = store.update { it.setHidden(app.key, hidden) }
 
@@ -759,7 +857,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         // La calculatrice marche toujours ; contacts, agenda et raccourcis seulement en recherche étendue.
         val calculation = Calculator.evaluate(query)?.let { Calculator.format(it) }
         if (!config.value.search.extended) return@withContext SearchExtras(calculation = calculation)
-        val appLabels = apps.value.all.associate { it.packageName to it.label }
+        val appLabels = apps.value.installed.associate { it.packageName to it.label }
         SearchExtras(
             calculation = calculation,
             contacts = searchRepository.contacts(query),
@@ -850,7 +948,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** « avec Firefox » ou « sur le web », pour le libellé du bouton. */
     fun webLabel(): String {
         val pkg = browserPackage() ?: return "sur le web"
-        val name = apps.value.all.firstOrNull { it.packageName == pkg }?.label ?: "Firefox"
+        val name = apps.value.installed.firstOrNull { it.packageName == pkg }?.label ?: "Firefox"
         return "avec $name"
     }
 
@@ -859,21 +957,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      * pour qu'il applique ses réglages (onglet privé pour les liens externes).
      */
     fun webSearch(query: String) {
-        val url = config.value.search.webSearchUrl.replace("%s", Uri.encode(query))
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
-        val pkg = browserPackage()
-        if (pkg != null) {
-            try {
-                getApplication<Application>().startActivity(
-                    Intent(intent).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-                closeOverlay()
-                return
-            } catch (e: ActivityNotFoundException) {
-                // On retombe sur le navigateur par défaut.
-            }
-        }
-        startSafely(intent)
+        openInBrowser(config.value.search.webSearchUrl.replace("%s", Uri.encode(query)))
     }
 
     // ─── Gestes ──────────────────────────────────────────────────────────────

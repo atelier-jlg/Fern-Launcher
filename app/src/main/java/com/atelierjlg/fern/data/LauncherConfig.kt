@@ -56,6 +56,8 @@ data class LauncherConfig(
     val chat: ChatSettings = ChatSettings(),
     val pomodoro: PomodoroSettings = PomodoroSettings(),
     val screenTime: ScreenTimeSettings = ScreenTimeSettings(),
+    /** Liens web et PWA, rangés avec les applis (tiroir, recherche, packs, dock). */
+    val links: List<WebLink> = emptyList(),
 ) {
     val activeSpace: Space
         get() = spaces.firstOrNull { it.id == activeSpaceId } ?: spaces.first()
@@ -245,6 +247,33 @@ enum class MaisonKind(val label: String) {
 @Serializable
 @SerialName("maison")
 data class MaisonBlock(override val id: String, val kind: MaisonKind, val half: Boolean = true) : HomeBlock()
+
+/**
+ * Un lien web ou une PWA, qui se range comme une appli (clé `lien:<id>`, voir WebLinks.kt).
+ *
+ * Deux sortes :
+ * - un **lien** ajouté dans Fern (adresse tapée, ou « Partager → Fern » depuis Firefox) :
+ *   il s'ouvre dans le navigateur ;
+ * - un **raccourci épinglé** envoyé par une appli (PWA installée depuis Firefox, raccourci
+ *   « ajouter à l'écran d'accueil ») : Android le relance lui-même.
+ */
+@Serializable
+data class WebLink(
+    val id: String,
+    val label: String,
+    /** L'adresse (vide pour un raccourci épinglé qui n'en donne pas). */
+    val url: String = "",
+    /** Raccourci épinglé : l'appli qui l'a créé, son identifiant, et le profil (perso / travail). */
+    val shortcutPackage: String? = null,
+    val shortcutId: String? = null,
+    val userSerial: Long = 0,
+    /** true = l'icône du site ou de la PWA ; false = la plaque Fern avec l'initiale. */
+    val siteIcon: Boolean = false,
+    /** Change quand l'icône est (re)téléchargée : la liste se recharge. */
+    val iconStamp: Long = 0,
+) {
+    val isShortcut: Boolean get() = shortcutPackage != null && shortcutId != null
+}
 
 /** Widget « Cours du jour » : quels agendas lire, et quels mots signalent un examen. */
 @Serializable

@@ -3,6 +3,21 @@
 Chaque version installée sur le téléphone a une entrée ici.
 Format : `vX.Y.Z (code N) — date`. Le numéro est défini dans `gradle.properties`.
 
+## Fern Launcher v0.27.0 (code 42) — 2026-12-19
+
+- **Liens web et PWA**, rangés comme des applis : tiroir, recherche, packs, dock, roue, gestes.
+  - **PWA** : dans Firefox, menu ⋮ → « Installer » (ou « Ajouter à l'écran d'accueil »). Fern demande
+    confirmation (nom modifiable), puis la PWA arrive dans le tiroir et s'ouvre en plein écran. Avant, Fern ne
+    savait pas recevoir ces « raccourcis épinglés » : la demande de Firefox n'aboutissait nulle part.
+  - **Lien** : Paramètres → Liens web et PWA → « + Ajouter un lien », ou « + Lien web » dans le choix d'appli
+    du mode édition (posé directement dans l'emplacement), ou Partager → « Ajouter à Fern » depuis une page.
+    Il s'ouvre dans Firefox, comme un lien ordinaire.
+- **Icônes** : Fern va chercher l'icône du site (apple-touch-icon, sinon la plus grande annoncée, sinon
+  favicon) ; une PWA garde l'icône donnée par Firefox. Au choix pour chaque lien : l'icône du site dans un rond,
+  ou une plaque Fern avec l'initiale (famille « Dehors, maison & web », changeable).
+- Appui long dans le tiroir : « Modifier » (nom, adresse, style d'icône) et « Supprimer » (avec confirmation ;
+  retiré de partout, et la PWA est désépinglée côté Android).
+
 ## Fern Clavier v0.5.2 (code 9) — 2026-10-16
 
 - **Proton Pass** : les identifiants proposés dans la barre apparaissent enfin (le clavier ne les demandait pas

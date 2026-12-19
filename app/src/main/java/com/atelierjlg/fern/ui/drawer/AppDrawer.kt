@@ -69,6 +69,10 @@ import com.atelierjlg.fern.ui.common.FernSearchField
 import com.atelierjlg.fern.ui.common.PillButton
 import com.atelierjlg.fern.ui.common.GearButton
 import com.atelierjlg.fern.ui.common.TextInputDialog
+import com.atelierjlg.fern.ui.common.ConfirmDialog
+import com.atelierjlg.fern.ui.common.LinkDialog
+import com.atelierjlg.fern.apps.EntryKind
+import com.atelierjlg.fern.data.WebLink
 import com.atelierjlg.fern.ui.theme.Fern
 import com.atelierjlg.fern.search.SearchExtras
 import kotlinx.coroutines.delay
@@ -88,6 +92,9 @@ class DrawerActions(
     val onOpenSettings: () -> Unit,
     /** Range une appli dans une famille (null = automatique). */
     val onSetFamily: (AppEntry, Family?) -> Unit,
+    /** Liens web et PWA : retrouver le lien, le modifier (id, nom, adresse, icône du site). */
+    val linkFor: (AppEntry) -> WebLink? = { null },
+    val onEditLink: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
 )
 
 /**
@@ -117,6 +124,8 @@ fun AppDrawer(
     var renamingApp by remember { mutableStateOf<AppEntry?>(null) }
     var showHidden by remember { mutableStateOf(false) }
     var familyApp by remember { mutableStateOf<AppEntry?>(null) }
+    var editingLink by remember { mutableStateOf<AppEntry?>(null) }
+    var removingLink by remember { mutableStateOf<AppEntry?>(null) }
 
     val searching = query.isNotBlank()
     val results = remember(apps, query) { apps.search(query) }
@@ -167,14 +176,25 @@ fun AppDrawer(
             app = app,
             asRow = asRow,
             onClick = { actions.onLaunch(app) },
-            menu = listOf(
-                "Ajouter à…" to { addingApp = app },
-                "Renommer" to { renamingApp = app },
-                "Famille…" to { familyApp = app },
-                "Masquer" to { actions.onSetHidden(app, true) },
-                "Infos de l'appli" to { actions.onAppInfo(app) },
-                "Désinstaller" to { actions.onUninstall(app) },
-            ),
+            menu = if (app.kind == EntryKind.App) {
+                listOf(
+                    "Ajouter à…" to { addingApp = app },
+                    "Renommer" to { renamingApp = app },
+                    "Famille…" to { familyApp = app },
+                    "Masquer" to { actions.onSetHidden(app, true) },
+                    "Infos de l'appli" to { actions.onAppInfo(app) },
+                    "Désinstaller" to { actions.onUninstall(app) },
+                )
+            } else {
+                // Un lien web ou une PWA : on le modifie ou on le retire de Fern.
+                listOf(
+                    "Ajouter à…" to { addingApp = app },
+                    "Modifier" to { editingLink = app },
+                    "Famille…" to { familyApp = app },
+                    "Masquer" to { actions.onSetHidden(app, true) },
+                    "Supprimer" to { removingLink = app },
+                )
+            },
         )
     }
 
@@ -269,6 +289,36 @@ fun AppDrawer(
             destinations = remember(app) { actions.destinations() },
             onPick = { ref -> actions.onAddTo(ref, app); addingApp = null },
             onDismiss = { addingApp = null },
+        )
+    }
+    editingLink?.let { app ->
+        val link = remember(app) { actions.linkFor(app) }
+        if (link == null) {
+            LaunchedEffect(app) { editingLink = null }
+        } else {
+            LinkDialog(
+                title = if (link.isShortcut) "Modifier la PWA" else "Modifier le lien",
+                initialLabel = link.label,
+                initialUrl = link.url,
+                initialSiteIcon = link.siteIcon,
+                urlEditable = !link.isShortcut,
+                onConfirm = { label, url, siteIcon -> actions.onEditLink(link.id, label, url, siteIcon); editingLink = null },
+                onDelete = { editingLink = null; removingLink = app },
+                onDismiss = { editingLink = null },
+            )
+        }
+    }
+    removingLink?.let { app ->
+        ConfirmDialog(
+            title = "Supprimer « ${app.label} » ?",
+            message = if (app.kind == EntryKind.Shortcut) {
+                "La PWA disparaît de Fern (tiroir, packs, dock). Pour la remettre : Firefox → Installer."
+            } else {
+                "Le lien disparaît de Fern (tiroir, packs, dock)."
+            },
+            confirmLabel = "Supprimer",
+            onConfirm = { actions.onUninstall(app); removingLink = null },
+            onDismiss = { removingLink = null },
         )
     }
     renamingApp?.let { app ->

@@ -542,3 +542,42 @@ fun LauncherConfig.renameFamily(family: Family, name: String): LauncherConfig {
     val clean = name.trim()
     return copy(familyNames = if (clean.isEmpty() || clean == family.label) familyNames - family else familyNames + (family to clean))
 }
+
+// ─── Liens web et PWA ───────────────────────────────────────────────────────
+
+fun LauncherConfig.addLink(link: WebLink): LauncherConfig = copy(links = links + link)
+
+fun LauncherConfig.updateLink(id: String, transform: (WebLink) -> WebLink): LauncherConfig =
+    copy(links = links.map { if (it.id == id) transform(it) else it })
+
+/** Retire un lien partout : liste, emplacements (tous les Spaces, dock, roue), noms, compteurs. */
+fun LauncherConfig.removeLink(id: String): LauncherConfig {
+    val key = linkKey(id)
+    fun List<String?>.cleared() = map { if (it == key) null else it }
+    return copy(
+        links = links.filterNot { it.id == id },
+        spaces = spaces.map { space ->
+            space.copy(
+                dock = space.dock.cleared(),
+                pages = space.pages.map { page ->
+                    page.copy(blocks = page.blocks.map { block -> block.slots?.let { block.withSlots(it.cleared()) } ?: block })
+                },
+            )
+        },
+        gestures = gestures.copy(
+            radialApps = gestures.radialApps.cleared(),
+            swipeUp = gestures.swipeUp.withoutApp(key),
+            swipeDown = gestures.swipeDown.withoutApp(key),
+            doubleTap = gestures.doubleTap.withoutApp(key),
+            longPress = gestures.longPress.withoutApp(key),
+        ),
+        hiddenApps = hiddenApps - key,
+        renamedApps = renamedApps - key,
+        launchCounts = launchCounts - key,
+        appFamilies = appFamilies - key,
+        focus = focus.copy(blockedApps = focus.blockedApps - key),
+    )
+}
+
+private fun GestureBinding.withoutApp(key: String) =
+    if (action == GestureAction.Appli && appKey == key) GestureBinding(GestureAction.Rien) else this
