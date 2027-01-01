@@ -231,7 +231,8 @@ private fun ConversationRow(conv: Conversation, draft: String?, selected: Boolea
                 Text(formatListTime(conv.date), style = Fern.type.nomApp, color = if (unread) c.pistache else c.moussePale)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val preview = if (!draft.isNullOrBlank()) "Brouillon : $draft" else conv.snippet
+                val preview = if (!draft.isNullOrBlank()) "Brouillon : $draft"
+                    else com.atelierjlg.fern.messages.data.Reactions.describe(conv.snippet) ?: conv.snippet
                 Text(
                     preview.replace('\n', ' '),
                     style = Fern.type.nomApp,

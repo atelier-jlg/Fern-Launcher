@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +53,8 @@ import com.atelierjlg.fern.messages.data.Msg
 import com.atelierjlg.fern.messages.data.MsgStatus
 import com.atelierjlg.fern.messages.data.NotifyMode
 import com.atelierjlg.fern.messages.data.Otp
+import com.atelierjlg.fern.messages.data.AppliedReaction
+import com.atelierjlg.fern.messages.data.Reactions
 import com.atelierjlg.fern.messages.data.dayOf
 import com.atelierjlg.fern.messages.mms.MmsTransport.Attachment
 import com.atelierjlg.fern.messages.data.formatDayHeader
@@ -85,6 +89,7 @@ fun ThreadScreen(vm: MessagesViewModel, threadId: Long) {
     var scheduling by remember { mutableStateOf(false) }
     var confirmDeleteThread by remember { mutableStateOf(false) }
     var attachments by remember { mutableStateOf(emptyList<Attachment>()) }
+    var reactionsOf by remember { mutableStateOf<List<AppliedReaction>?>(null) }
     val listState = rememberLazyListState()
 
     // Relu à chaque changement dans la base (message reçu, envoyé, statut…).
@@ -108,9 +113,24 @@ fun ThreadScreen(vm: MessagesViewModel, threadId: Long) {
         onPauseOrDispose { if (com.atelierjlg.fern.messages.sms.ActiveThread.id == threadId) com.atelierjlg.fern.messages.sms.ActiveThread.id = -1L }
     }
 
+    // Réactions reçues par SMS (« ❤️ à "Bonne année" ») : rattachées au message cité, leur bulle disparaît.
+    val linked = remember(messages) {
+        Reactions.link(messages.map { it.body }, messages.map { if (it.outgoing) "" else it.address })
+    }
+    val shown = remember(messages, linked) {
+        if (linked.isEmpty) messages else messages.filterIndexed { i, _ -> i !in linked.hidden }
+    }
+    val reactionsByKey = remember(messages, linked) { linked.onTarget.mapKeys { messages[it.key].key } }
+    // Les SMS de réaction d'un message, pour les effacer avec lui.
+    val reactionSmsOf = remember(messages, linked) {
+        linked.targetOf.entries.groupBy({ messages[it.value].key }, { messages[it.key] })
+    }
+    fun senderLabel(sender: String) =
+        if (sender.isEmpty()) "Toi" else names[sender] ?: if (addresses.size == 1) title else PhoneNumbers.format(sender)
+
     // Du plus récent (en bas) au plus ancien : la liste est « à l'envers ».
-    val reversed = remember(messages) { messages.asReversed() }
-    val lastOutgoing = remember(messages) { messages.lastOrNull { it.outgoing }?.key }
+    val reversed = remember(shown) { shown.asReversed() }
+    val lastOutgoing = remember(shown) { shown.lastOrNull { it.outgoing }?.key }
 
     Column(Modifier.fillMaxSize()) {
         // En-tête
@@ -150,6 +170,8 @@ fun ThreadScreen(vm: MessagesViewModel, threadId: Long) {
                         m,
                         senderName = if (addresses.size > 1 && !m.outgoing) names[m.address] ?: PhoneNumbers.format(m.address) else null,
                         showStatus = m.key == lastOutgoing || m.status == MsgStatus.Failed,
+                        reactions = reactionsByKey[m.key],
+                        onReactionsClick = { reactionsOf = reactionsByKey[m.key] },
                         onLongClick = { actionsFor = m },
                         onRetry = { vm.resend(m) },
                         onCopyCode = { vm.copy(it) },
@@ -276,9 +298,37 @@ fun ThreadScreen(vm: MessagesViewModel, threadId: Long) {
                 }
             },
             confirmButton = {
-                if (confirm) TextButton(onClick = { vm.delete(listOf(m)); actionsFor = null }) { Text("Supprimer", color = c.roseCarmin) }
+                if (confirm) TextButton(onClick = { vm.delete(listOf(m) + reactionSmsOf[m.key].orEmpty()); actionsFor = null }) {
+                    Text("Supprimer", color = c.roseCarmin)
+                }
                 else TextButton(onClick = { actionsFor = null }) { Text("Fermer", color = c.lichen) }
             },
+        )
+    }
+
+    // Toucher les réactions : qui a réagi, et quand.
+    reactionsOf?.let { list ->
+        AlertDialog(
+            onDismissRequest = { reactionsOf = null },
+            containerColor = c.mousse,
+            title = { Text("Réactions", style = Fern.type.corps, color = c.creme) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    list.forEach { r ->
+                        val sms = messages.getOrNull(r.index)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(r.emoji, style = Fern.type.corps, modifier = Modifier.width(44.dp))
+                            Text(senderLabel(r.sender), style = Fern.type.corps, color = c.creme, modifier = Modifier.weight(1f))
+                            if (sms != null) Text(formatHour(sms.date), style = Fern.type.nomApp, color = c.lichen)
+                        }
+                    }
+                    Text(
+                        "Reçues par SMS : la personne a réagi depuis une appli qui gère les réactions (RCS, iMessage).",
+                        style = Fern.type.nomApp, color = c.moussePale,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { reactionsOf = null }) { Text("Fermer", color = c.lichen) } },
         )
     }
 
@@ -321,6 +371,8 @@ private fun Bubble(
     m: Msg,
     senderName: String?,
     showStatus: Boolean,
+    reactions: List<AppliedReaction>?,
+    onReactionsClick: () -> Unit,
     onLongClick: () -> Unit,
     onRetry: () -> Unit,
     onCopyCode: (String) -> Unit,
@@ -415,6 +467,23 @@ private fun Bubble(
                     Text(m.body, style = Fern.type.corps, color = c.creme, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
                 }
             }
+        }
+        if (!reactions.isNullOrEmpty()) {
+            // Petite pastille posée à cheval sur le bas de la bulle, côté « queue ».
+            val emojis = reactions.map { it.emoji }.distinct().take(3).joinToString(" ")
+            val shape = RoundedCornerShape(50)
+            Text(
+                if (reactions.size > 1) "$emojis ${reactions.size}" else emojis,
+                style = Fern.type.nomApp, color = c.creme,
+                modifier = Modifier
+                    .padding(horizontal = 10.dp)
+                    .offset(y = (-6).dp)
+                    .clip(shape)
+                    .background(c.sousBois)
+                    .border(2.dp, c.nuit, shape)
+                    .clickable(onClick = onReactionsClick)
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
         }
         if (code != null) {
             Pill("Copier $code", selected = true, modifier = Modifier.padding(top = 6.dp)) { onCopyCode(code) }

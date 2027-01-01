@@ -62,7 +62,7 @@ object MessageNotifier {
             .setGroupConversation(addresses.size > 1)
         unread.forEach { m ->
             val sender = Person.Builder().setName(repo.contact(m.address)?.first ?: com.atelierjlg.fern.common.PhoneNumbers.format(m.address)).build()
-            val text = m.body.ifBlank {
+            val text = com.atelierjlg.fern.messages.data.Reactions.describe(m.body) ?: m.body.ifBlank {
                 when {
                     m.images.isNotEmpty() -> "Photo"
                     m.vcards.isNotEmpty() -> "Contact : ${m.vcards.first().second}"

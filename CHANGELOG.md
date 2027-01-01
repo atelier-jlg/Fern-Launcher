@@ -3,6 +3,19 @@
 Chaque version installée sur le téléphone a une entrée ici.
 Format : `vX.Y.Z (code N) — date`. Le numéro est défini dans `gradle.properties`.
 
+## Fern Messages v0.6.0 (code 12) — 2027-01-01
+
+- **Réactions reçues par SMS** : quand quelqu'un réagit depuis Google Messages (RCS) ou un iPhone, ton
+  téléphone reçoit un SMS du genre `❤️ à "Bonne année !!! 🎉"`. Fern Messages le reconnaît, retrouve le message
+  cité dans la conversation et pose l'emoji dessous, au lieu d'afficher une bulle à part.
+  - Formats reconnus : `❤️ à « … »`, `A réagi avec 😂 à “…”`, `Reacted 👍 to "…"`, les réactions de l'iPhone en
+    toutes lettres (`A aimé`, `A adoré`, `A ri de`, `Loved`, `Liked`…) et les retraits (`A retiré ❤️ de …`).
+  - Une personne = une réaction par message (la nouvelle remplace l'ancienne). Toucher la pastille : qui a réagi,
+    et quand.
+  - Si le message cité est introuvable (effacé, trop ancien), la bulle reste affichée comme avant.
+  - Aperçu de la liste et notification : « A réagi ❤️ à « Bonne année !!! 🎉 » ».
+  - Supprimer un message efface aussi les SMS de réaction qui s'y rattachent.
+
 ## Fern Launcher v0.27.0 (code 42) — 2026-12-19
 
 - **Liens web et PWA**, rangés comme des applis : tiroir, recherche, packs, dock, roue, gestes.
